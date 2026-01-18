@@ -8,3 +8,10 @@ package-lock.json
 .env.local
 
 .DS_Store
+.env
+.gitignore
+.gitignore
+proxies.txt
+logs.txt
+.env
+.env

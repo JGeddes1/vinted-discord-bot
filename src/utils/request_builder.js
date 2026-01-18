@@ -4,25 +4,58 @@ import { getRandom } from 'random-useragent';
 import Logger from './logger.js';
 import ConfigurationManager from './config_manager.js';
 
+// Global request queue - throttle increases after initialization
+let initializationComplete = false;
+let lastRequestTime = 0;
+const INIT_REQUEST_DELAY = 2000; // 2 seconds during init
+const MONITOR_REQUEST_DELAY = 8000; // 8 seconds during monitoring
+
+async function waitForRequestSlot() {
+    const now = Date.now();
+    const timeSinceLastRequest = now - lastRequestTime;
+    const delayRequired = initializationComplete ? MONITOR_REQUEST_DELAY : INIT_REQUEST_DELAY;
+    
+    if (timeSinceLastRequest < delayRequired) {
+        const waitTime = delayRequired - timeSinceLastRequest;
+        if (initializationComplete) {
+            Logger.debug(`Throttling - waiting ${waitTime}ms before next request`);
+        }
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+    
+    lastRequestTime = Date.now();
+}
+
+export function markInitializationComplete() {
+    initializationComplete = true;
+    Logger.info('✓ Initialization complete - enabling request throttling for monitoring');
+}
+
 const algorithm_settings = ConfigurationManager.getAlgorithmSetting
 const vinted_api_domain_extension = algorithm_settings.vinted_api_domain_extension;
 
 const BASE_HEADERS = {
     'Accept': 'application/json, text/plain, */*',
     'Accept-Encoding': 'gzip, deflate, br',
-    'Accept-Language': 'fr=FR, en-US',
+    'Accept-Language': 'en-GB,en;q=0.9,en-US;q=0.8',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'Pragma': 'no-cache',
     'Sec-Fetch-Dest': 'empty',
     'Sec-Fetch-Mode': 'cors',
     'Sec-Fetch-Site': 'same-origin',
-    'Cache-Control': 'no-cache',
-    'Connection': 'keep-alive',
+    'Sec-GPC': '1',
     'Origin': `https://www.vinted.${vinted_api_domain_extension}`,
+    'Referer': `https://www.vinted.${vinted_api_domain_extension}/`,
     'DNT': '1',
     'Upgrade-Insecure-Requests': '1',
+    'Sec-Ch-Ua': '"Not A(Brand";v="99", "Google Chrome";v="121", "Chromium";v="121"',
     'Sec-Ch-Ua-Mobile': '?0',
+    'Sec-Ch-Ua-Platform': '"Windows"',
     'TE': 'trailers',
-    'Sec-Ch-Ua-Mobile': '?1',
-    'Priority': 'u=0, i',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Viewport-Width': '1920',
+    'Device-Memory': '8',
 };
 
 class RequestBuilder {
@@ -55,7 +88,10 @@ class RequestBuilder {
     // Set Next Proxy
     setNextProxy() {
         const proxy = ProxyManager.getNewProxy();
-        this.setProxy(proxy);
+        if (proxy) {
+            this.setProxy(proxy);
+        }
+        // If no proxy available (dev mode), continue without one
         return this
     }
 
@@ -90,6 +126,8 @@ class RequestBuilder {
 
     // Build and send the request
     async send() {
+        // Wait until it's time to make the next request (one every 10 seconds)
+        await waitForRequestSlot();
 
         // Get a random user-agent
         const userAgent = getRandom( (ua) => {
@@ -104,12 +142,15 @@ class RequestBuilder {
             method: this.method,
             url: this.url,
             headers: this.headers,
-            agent: this.proxy,
             timeout: this.timeout,
             params: this.params,
-            httpsAgent: this.proxy,
-            httpAgent: this.proxy,
         };
+
+        // Add proxy agents if proxy is available
+        if (this.proxy) {
+            config.httpAgent = this.proxy.http;
+            config.httpsAgent = this.proxy.https;
+        }
 
         // If the method is POST, PUT, PATCH, DELETE, and body data exists, add it to the request
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(this.method) && this.data) {
@@ -119,6 +160,7 @@ class RequestBuilder {
         try {
             const response = await axios(config);
             response.success = response.status >= 200 && response.status < 300;
+            
             return response
         } catch (error) {
             // if response is a 404 it's not an error

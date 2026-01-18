@@ -11,6 +11,7 @@ import { fetchCatalogInitializer } from "./src/api/fetchCatalogInitializers.js";
 import crud from "./src/crud.js";
 import Logger from "./src/utils/logger.js";
 import CatalogService from "./src/services/catalog_service.js";
+import { markInitializationComplete } from "./src/utils/request_builder.js";
 
 var cookie = null;
 
@@ -37,11 +38,13 @@ const refreshCookie = async () => {
             if (cookie) {
                 found = true;
                 Logger.info('Fetched cookie from Vinted');
+                // Add delay after fetching cookie
+                await new Promise(resolve => setTimeout(resolve, 5000)); // 5 second delay
                 return cookie;
             }
         } catch (error) {
             Logger.debug('Error fetching cookie');
-            await new Promise(resolve => setTimeout(resolve, 200));
+            await new Promise(resolve => setTimeout(resolve, 3000)); // 3 second retry delay
         }
 
         setTimeout(() => {
@@ -71,16 +74,22 @@ const getCatalogRoots = async (cookie) => {
     let found = false;
     while (!found) {
         try {
-            const roots = await fetchCatalogInitializer( { cookie });
-            if (roots) {
-                buildCategoryMapFromRoots(roots);
+            const result = await fetchCatalogInitializer( { cookie });
+            if (result && result.success && result.data) {
+                buildCategoryMapFromRoots(result.data);
                 found = true;
                 Logger.info('Fetched catalog roots from Vinted');
+                // Add delay after fetching catalog roots
+                await new Promise(resolve => setTimeout(resolve, 5000)); // 5 second delay
+            } else if (result && !result.success) {
+                Logger.error(`Failed to fetch catalog roots: ${result.error || 'Unknown error'}`);
+                // Retry after delay
+                await new Promise(resolve => setTimeout(resolve, 3000)); // 3 second delay before retry
             }
         } catch (error) {
             Logger.debug('Error fetching catalog roots');
             console.error(error);
-            await new Promise(resolve => setTimeout(resolve, 200));
+            await new Promise(resolve => setTimeout(resolve, 3000)); // 3 second retry delay
         }
     }
 }
@@ -88,6 +97,9 @@ const getCatalogRoots = async (cookie) => {
 Logger.info('Fetching catalog roots from Vinted');
 
 await getCatalogRoots(cookie);
+
+// Mark initialization as complete - switch to monitoring throttle
+markInitializationComplete();
 
 const sendToChannel = async (item, user, vintedChannel) => {
     // get the domain from the URL between vinted. and the next /
@@ -169,6 +181,8 @@ const monitorChannels = () => {
         while (true) {
             try {
                 await CatalogService.fetchUntilCurrentAutomatic(cookie, handleItem);
+                // Add delay between scan cycles
+                await new Promise(resolve => setTimeout(resolve, 15000)); // 15 second delay between cycles
             } catch (error) {
                 console.error(error);
             }

@@ -1,4 +1,5 @@
-import { SocksProxyAgent } from 'socks-proxy-agent';
+import { HttpProxyAgent } from 'http-proxy-agent';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import Logger from './logger.js';
 import { listProxies, Proxy } from './proxies.js';
 import ConfigurationManager from './config_manager.js';
@@ -7,7 +8,7 @@ import fs from 'fs';
 const proxy_settings = ConfigurationManager.getProxiesConfig
 
 /**
- * Static class for managing proxy settings and making HTTP requests with SOCKS authentication.
+ * Static class for managing proxy settings and making HTTP requests with HTTP proxy authentication.
  */
 class ProxyManager {
     static proxyConfig = null;
@@ -17,6 +18,12 @@ class ProxyManager {
     static proxiesOnCooldown = [];
 
     static async init(maxRetries = 99, retryDelay = 5000) {
+        // Skip proxy init in dev mode
+        if (ConfigurationManager.getDevMode) {
+            Logger.info('Dev mode enabled - skipping proxy initialization');
+            return;
+        }
+        
         for (let attempt = 0; attempt < maxRetries; attempt++) {
             try {
                 if (proxy_settings.use_webshare) {
@@ -76,12 +83,16 @@ class ProxyManager {
     }
 
     /** 
-     * Get New Proxy Socks Agent
+     * Get New Proxy HTTP/HTTPS Agent
      * @param {Proxy} proxy - The proxy to get the agent for
-     * @returns {SocksProxyAgent} - The proxy agent
+     * @returns {Object} - Object with http and https proxy agents
      */
     static getProxyAgent(proxy) {
-        return new SocksProxyAgent(proxy.getProxyString());
+        const proxyUrl = proxy.getProxyString();
+        return {
+            http: new HttpProxyAgent(proxyUrl),
+            https: new HttpsProxyAgent(proxyUrl)
+        };
     }
     
 

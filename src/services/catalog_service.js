@@ -115,10 +115,16 @@ async function fetchUntilCurrentAutomatic(cookie, callback) {
 
         // Launch the fetch for the calculated ID
         launchFetch(id, cookie, callback);
+        
+        // Add delay between launches to avoid hammering the API
+        await delay(10000); // 10 second delay between each request launch
     }
 
     // Wait for the first promise in the set to resolve
     await Promise.race(activePromises);
+
+    // Add delay between fetch cycles
+    await delay(8000); // 8 second delay between fetch cycles
 
     // Wait for the Promise to resolve
     await Promise.resolve();

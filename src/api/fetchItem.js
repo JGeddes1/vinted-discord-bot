@@ -34,9 +34,15 @@ export async function fetchItem({ cookie, item_id }) {
     return await executeWithDetailedHandling(async () => {
         const url = `https://www.vinted.${extension}/api/v2/items/${item_id}`;
 
+        // Extract token from cookie string (format: "access_token_web=<token>")
+        let token = cookie;
+        if (cookie && cookie.includes('=')) {
+            token = cookie.split('=')[1];
+        }
+
         const response = await RequestBuilder.get(url)
                         .setNextProxy()
-                        .setCookie(cookie)
+                        .setHeaders({ "Authorization": `Bearer ${token}` })
                         .send();
 
         if (!response.success) {

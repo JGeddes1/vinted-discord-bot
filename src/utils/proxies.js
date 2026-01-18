@@ -4,7 +4,7 @@ export class Proxy {
         this.port = port;
         this.username = username;
         this.password = password;
-        this.method = "socks"
+        this.method = "http"
     }
 
     getProxyString() {
@@ -25,7 +25,7 @@ export async function listProxies(apiKey, timeout = 10000) {
 
     while (page <= totalPages) {
         const url = new URL(baseUrl);
-        url.searchParams.append('mode', 'direct');
+        url.searchParams.append('mode', 'socks5');
         url.searchParams.append('page_size', '100');
         url.searchParams.append('page', page);
 

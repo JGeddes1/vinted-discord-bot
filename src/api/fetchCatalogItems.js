@@ -17,9 +17,15 @@ export async function fetchCatalogItems({ cookie, per_page = 96, order = 'newest
     return await executeWithDetailedHandling(async () => {
         const url = `https://www.vinted.${extension}/api/v2/catalog/items?per_page=${per_page}&order=${order}`;
 
+        // Extract token from cookie string (format: "access_token_web=<token>")
+        let token = cookie;
+        if (cookie && cookie.includes('=')) {
+            token = cookie.split('=')[1];
+        }
+
         const response = await RequestBuilder.get(url)
                         .setNextProxy()
-                        .setCookie(cookie)
+                        .setHeaders({ "Authorization": `Bearer ${token}` })
                         .send();
 
         if (!response.success) {
